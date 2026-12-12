@@ -6,12 +6,13 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 180
     defaults:
       run:
         working-directory: platforms/android
     steps:
       - name: Checkout ARMSX2 3.0.3
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ARMSX2/ARMSX2
           ref: 3.0.3
@@ -33,15 +34,23 @@ jobs:
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "ndk;29.0.14206865" "cmake;3.31.6"
 
+      - name: Drop foojay JDK auto-provision plugin
+        run: sed -i '/foojay-resolver-convention/d' settings.gradle.kts
+
+      - name: Probe Gradle plugin portal
+        run: |
+          curl -sS -o /dev/null -w 'plugin-portal %{http_code} in %{time_total}s\n' \
+            https://plugins.gradle.org/m2/org/gradle/toolchains/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom || true
+
       - name: Fetch shaderc dependencies
         run: python3 app/src/main/cpp/3rdparty/shaderc/utils/git-sync-deps
 
       - name: Add Rust Android target
         run: rustup target add aarch64-linux-android
 
-      - name: Build release APK
+      - name: Build github release APK
         run: |
-          ./gradlew :app:assembleRelease --stacktrace \
+          ./gradlew :app:assembleGithubRelease --stacktrace \
             -Parmsx2.applicationId=com.armsx2 \
             -Parmsx2.versionCode=30002 \
             -Parmsx2.versionName=3.0.3 \
@@ -50,7 +59,7 @@ jobs:
             -Parmsx2.march=armv8.2-a+fp16+dotprod
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: armsx2-custom-apk
           path: platforms/android/app/build/outputs/apk/**/*.apk
